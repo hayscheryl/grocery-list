@@ -1,0 +1,1816 @@
+<!doctype html>
+<!--
+Upload this file as index.html to the root of your GitHub Pages repository.
+For family sharing, register a Firebase Web app, enable Anonymous authentication,
+create the default Firestore database, and publish the rules below. Replace
+const firebaseConfig = null in this file with your public Firebase web config.
+Open Family, create a household, and share its private invite link.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function hasKey(key) {
+      return request.auth != null && key.matches('^[a-f0-9]{48}$');
+    }
+    match /households/{key} {
+      allow get: if hasKey(key);
+      allow create: if hasKey(key)
+        && request.resource.data.keys().hasOnly(['created'])
+        && request.resource.data.created == request.time;
+      match /entries/{entry} {
+        allow read, delete: if hasKey(key)
+          && exists(/databases/$(database)/documents/households/$(key));
+        allow create, update: if hasKey(key)
+          && existsAfter(/databases/$(database)/documents/households/$(key))
+          && request.resource.data.id == entry
+          && request.resource.data.kind in ['store','item','recipe']
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 120;
+      }
+    }
+  }
+}
+
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f8f3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+
+<link rel="apple-touch-icon" href="data:image/png;base64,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">
+<link rel="icon" href="data:image/png;base64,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">
+<style>:root{font-family:system-ui,-apple-system,sans-serif;color:#17291e;background:#f5f8f3;--green:#18563d;--muted:#4c6455;--line:#dbe7dc;--paper:#fff}
+*{box-sizing:border-box} [hidden]{display:none!important} body{margin:0;padding-bottom:env(safe-area-inset-bottom)} .wrap{width:min(960px,calc(100% - 32px));margin:auto} .top{background:white;border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)} .top-inner,.hero,.dialog-head,.store-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.top-inner{min-height:68px}.brand{display:flex;align-items:center;gap:10px;font-size:1.24rem;font-weight:800;text-decoration:none;color:inherit}.brand img{width:36px;border-radius:10px}nav{display:flex;flex-wrap:wrap;gap:5px;margin:20px 0}button,input,select,textarea{font:inherit}button{border:0;border-radius:11px;min-height:44px;padding:8px 14px;background:var(--green);color:white;font-weight:650;cursor:pointer}button:disabled{opacity:.5;cursor:wait}nav button,.quiet{background:transparent;color:var(--green)}nav button[aria-current=page],.secondary,.pill{background:#e2efe2;color:var(--green)}.pill{border-radius:24px;font-size:.875rem}.hero{padding:25px 24px;background:#dceedd;border-radius:20px;margin-bottom:18px}.hero p{margin:.4rem 0 0}h1,h2,h3,p{overflow-wrap:anywhere}h1{margin:0;font-size:clamp(1.75rem,6vw,2.75rem);letter-spacing:-.045em}h2{margin:.2rem 0;font-size:1.25rem}h3{margin:.15rem 0;font-size:1rem}p,.meta,footer{color:var(--muted)}.panel,.store,.recipe{background:white;border:1px solid var(--line);border-radius:16px;padding:15px;margin:0 0 13px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row input:first-child{flex:2 1 180px}.row input{flex:1 1 85px;min-width:0}.row select{max-width:100%;flex:1 1 135px}input,select,textarea{min-height:44px;border:1px solid #b8cbbb;border-radius:9px;padding:8px 10px;background:white;color:inherit}textarea{width:100%;resize:vertical}label.block{display:grid;gap:5px;margin:11px 0}.store-head{margin-bottom:4px}.item{display:flex;align-items:center;gap:8px;border-top:1px solid #edf1ec;padding:4px 0}.check{display:flex;align-items:center;gap:9px;flex:1;min-width:0;min-height:44px;cursor:pointer}.check input{width:21px;min-height:21px;flex:none;accent-color:var(--green)}.done .item-name{text-decoration:line-through;color:var(--muted)}.item-name{overflow-wrap:anywhere}.meta{font-size:.875rem;display:block}.tiny{width:34px;height:34px;object-fit:contain}.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chips button{background:#eef5ed;color:var(--green)}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:10px}.product{display:grid;grid-template-rows:90px auto;gap:8px;align-content:start;text-align:left;background:white;color:inherit;border:1px solid var(--line);padding:10px;min-width:0}.product img{height:90px;width:100%;object-fit:contain}.emoji{display:grid;place-items:center;background:#eef5ed;font-size:2.4rem;border-radius:10px}.product strong{overflow-wrap:anywhere}.recipe ul{padding-left:22px}.recipe .row{margin-top:10px}#notice:not(:empty){padding:10px 13px;margin-bottom:12px;border-radius:9px;background:#e8f1e6}footer{font-size:.875rem;padding:24px 0}a{color:var(--green)}dialog{width:min(520px,calc(100% - 24px));max-height:85dvh;border:1px solid var(--line);border-radius:17px;padding:16px;color:inherit}dialog::backdrop{background:#12281988}.actions{justify-content:flex-end;margin-top:12px}.danger{color:#922b25}.scan-status{min-height:1.5em}.recipe-notes{white-space:pre-wrap}.invite{width:100%;margin:10px 0}@media(max-width:480px){.wrap{width:calc(100% - 22px)}.hero{padding:19px 12px}nav{gap:0}nav button{padding:8px}.store,.panel,.recipe{padding:11px}.item .quiet{padding:8px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<title>Family Cart</title>
+</head>
+<body>
+<header class="top"><div class="wrap top-inner"><a class="brand" href="#list"><img src="data:image/png;base64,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" alt=""> Family Cart</a><button class="pill" data-page="family" id="mode">On this device</button></div></header>
+<main class="wrap">
+<nav aria-label="Main navigation">
+<button data-page="list">Shopping list</button><button data-page="catalog">Catalog</button><button data-page="recipes">Recipes</button><button data-page="family">Family</button>
+</nav>
+<div id="notice" role="status" aria-live="polite"></div>
+<section id="list">
+<div class="hero"><div><h1>Shopping list</h1><p id="summary">Everything you need, sorted by store.</p></div><button id="new-store" class="secondary">＋ Store</button></div>
+<form id="quick-add" class="panel row"><input name="name" aria-label="Grocery item" placeholder="Add an item, e.g. bananas" maxlength="120" required><input name="amount" aria-label="Amount" placeholder="Amount" maxlength="80"><select name="store" aria-label="Store"></select><button>Add item</button></form>
+<div id="stores"></div>
+</section>
+<section id="catalog" hidden>
+<div class="hero"><div><h1>Grocery catalog</h1><p>Find an item and choose which store list to add it to.</p></div></div>
+<div class="panel"><div class="row"><input id="query" type="search" placeholder="Search milk, chips, pasta…" aria-label="Search groceries" maxlength="100"><select id="catalog-store" aria-label="Add items to store"></select></div><div id="suggestions" class="chips"></div></div>
+<div id="catalog-results"></div>
+</section>
+<section id="recipes" hidden>
+<div class="hero"><div><h1>Recipe box</h1><p>Save recipes and send their ingredients to your list.</p></div><button id="new-recipe">＋ Recipe</button></div>
+<div id="recipe-list"></div>
+</section>
+<section id="family" hidden>
+<div class="hero"><div><h1>Family sharing</h1><p>Keep everyone’s stores, shopping list, and recipes in sync.</p></div></div>
+<div class="panel" id="family-controls"></div>
+<div class="panel"><h2>Install on iPhone</h2><p>Open this website in Safari, tap Share, then tap <strong>Add to Home Screen</strong>.</p></div>
+</section>
+</main>
+<dialog id="editor" aria-labelledby="editor-title"><form id="editor-form"><div class="dialog-head"><h2 id="editor-title"></h2><button type="button" class="quiet" id="close-editor" aria-label="Close">✕</button></div><div id="editor-body"></div><div class="row actions"><button type="submit">Save</button></div></form></dialog>
+<footer class="wrap">Product photos and data from <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener">Open Food Facts</a>.</footer>
+<script type="module">
+// Replace null with your Firebase web app's firebaseConfig object to enable sharing.
+const firebaseConfig = null;
+// Set the GitHub Pages URL to allow the iPhone build to share clickable invites.
+const webURL = "";
+
+// Starter references from Open Food Facts. Photos are loaded from their source.
+const starterPhotos = [
+  {
+    "code": "0070970474088",
+    "name": "Chewy spicy candies",
+    "brand": "hot-tamales, Hot Tamale",
+    "pack": "",
+    "image": "https://images.openfoodfacts.org/images/products/007/097/047/4088/front_en.5.200.jpg",
+    "category": "Candy & sweets",
+    "keyword": "candy"
+  },
+  {
+    "code": "0040000000327",
+    "name": "CHOCOLATE CANDIES",
+    "brand": "m-m-s",
+    "pack": "49.3g",
+    "image": "https://images.openfoodfacts.org/images/products/004/000/000/0327/front_en.74.200.jpg",
+    "category": "Candy & sweets",
+    "keyword": "candy"
+  },
+  {
+    "code": "0810030519171",
+    "name": "Cotton Candy Energy",
+    "brand": "Alani",
+    "pack": "1 g",
+    "image": "https://images.openfoodfacts.org/images/products/081/003/051/9171/front_en.49.200.jpg",
+    "category": "Candy & sweets",
+    "keyword": "candy"
+  },
+  {
+    "code": "0070970475313",
+    "name": "Fierce Cinnamon Flavored Chewy Candies",
+    "brand": "hot-tamales",
+    "pack": "4.25 g",
+    "image": "https://images.openfoodfacts.org/images/products/007/097/047/5313/front_en.13.200.jpg",
+    "category": "Candy & sweets",
+    "keyword": "candy"
+  },
+  {
+    "code": "0040000497523",
+    "name": "milk chocolate m&m's chocolate candies",
+    "brand": "m&m's",
+    "pack": "",
+    "image": "https://images.openfoodfacts.org/images/products/004/000/049/7523/front_en.24.200.jpg",
+    "category": "Candy & sweets",
+    "keyword": "candy"
+  },
+  {
+    "code": "0010700021526",
+    "name": "Milk Duds Candy",
+    "brand": "Milk Duds",
+    "pack": "5 OZ (141 g)",
+    "image": "https://images.openfoodfacts.org/images/products/001/070/002/1526/front_en.20.200.jpg",
+    "category": "Candy & sweets",
+    "keyword": "candy"
+  },
+  {
+    "code": "0079200558338",
+    "name": "Nerds Candy - Rainbow",
+    "brand": "nerds, nestle",
+    "pack": "141g",
+    "image": "https://images.openfoodfacts.org/images/products/007/920/055/8338/front_en.131.200.jpg",
+    "category": "Candy & sweets",
+    "keyword": "candy"
+  },
+  {
+    "code": "0040000533214",
+    "name": "peanut m&m's chocolate candies",
+    "brand": "m-m-s",
+    "pack": "",
+    "image": "https://images.openfoodfacts.org/images/products/004/000/053/3214/front_en.32.200.jpg",
+    "category": "Candy & sweets",
+    "keyword": "candy"
+  },
+  {
+    "code": "0021908120232",
+    "name": "Blueberry Almond Crunch Cereal",
+    "brand": "Cascadian Farm",
+    "pack": "",
+    "image": "https://images.openfoodfacts.org/images/products/002/190/812/0232/front_en.61.200.jpg",
+    "category": "cereal clusters with fruits",
+    "keyword": "cereal"
+  },
+  {
+    "code": "0850017468993",
+    "name": "Catalina Crunch Cinnamon Toast Protein Cereal",
+    "brand": "Catalina Crunch",
+    "pack": "24 oz",
+    "image": "https://images.openfoodfacts.org/images/products/085/001/746/8993/front_en.347.200.jpg",
+    "category": "breakfast cereals",
+    "keyword": "cereal"
+  },
+  {
+    "code": "0884912004710",
+    "name": "grape-nuts cereal",
+    "brand": "Post",
+    "pack": "20.5 OZ (1 LB 4.5 OZ) 581 g",
+    "image": "https://images.openfoodfacts.org/images/products/088/491/200/4710/front_en.95.200.jpg",
+    "category": "breakfast cereals",
+    "keyword": "cereal"
+  },
+  {
+    "code": "0058449770213",
+    "name": "Heritage Flakes Cereal",
+    "brand": "Nature's Path",
+    "pack": "907 g",
+    "image": "https://images.openfoodfacts.org/images/products/005/844/977/0213/front_en.16.200.jpg",
+    "category": "extruded flakes",
+    "keyword": "cereal"
+  },
+  {
+    "code": "0016000147652",
+    "name": "Lightly Sweetened Maple Berry Blend Cereal",
+    "brand": "Morning Summit",
+    "pack": "1 box, 2lb 6oz",
+    "image": "https://images.openfoodfacts.org/images/products/001/600/014/7652/front_en.41.200.jpg",
+    "category": "breakfast cereals",
+    "keyword": "cereal"
+  },
+  {
+    "code": "0850053830303",
+    "name": "Sunflower Cereal Real Cocoa",
+    "brand": "Seven Sundays",
+    "pack": "18 oz",
+    "image": "https://images.openfoodfacts.org/images/products/085/005/383/0303/front_en.5.200.jpg",
+    "category": "breakfast cereals",
+    "keyword": "cereal"
+  },
+  {
+    "code": "0016000435094",
+    "name": "Toasted Whole Grain Oat Cereal",
+    "brand": "cheerios",
+    "pack": "2 x 1 lb 4.35 oz (20.35 oz) (576 g)",
+    "image": "https://images.openfoodfacts.org/images/products/001/600/043/5094/front_en.65.200.jpg",
+    "category": "breakfast cereals puffed cereals wholemeal fortified with vitamins and chemical elements",
+    "keyword": "cereal"
+  },
+  {
+    "code": "8710637105390",
+    "name": "Wraps Multigrains",
+    "brand": "Gruma Netherlands B.V., Mission",
+    "pack": "370 g",
+    "image": "https://images.openfoodfacts.org/images/products/871/063/710/5390/front_en.48.200.jpg",
+    "category": "wheat flatbreads",
+    "keyword": "cereal"
+  },
+  {
+    "code": "7622202019265",
+    "name": "BREAKFAST Honey & Nut with choc chips",
+    "brand": "belvita",
+    "pack": "1 225g",
+    "image": "https://images.openfoodfacts.org/images/products/762/220/201/9265/front_en.19.200.jpg",
+    "category": "Chips & snacks",
+    "keyword": "chips"
+  },
+  {
+    "code": "0028400090858",
+    "name": "Classic Potato Chips",
+    "brand": "lay-s",
+    "pack": "1 oz (28.3 g)",
+    "image": "https://images.openfoodfacts.org/images/products/002/840/009/0858/front_en.132.200.jpg",
+    "category": "Chips & snacks",
+    "keyword": "chips"
+  },
+  {
+    "code": "0028400147408",
+    "name": "GARDEN SALSA FLAVORED Sun Chips",
+    "brand": "Sun Chips",
+    "pack": "",
+    "image": "https://images.openfoodfacts.org/images/products/002/840/014/7408/front_en.46.200.jpg",
+    "category": "Chips & snacks",
+    "keyword": "chips"
+  },
+  {
+    "code": "0851769007003",
+    "name": "Grain Free Tortilla Chips",
+    "brand": "Siete",
+    "pack": "5 oz (142 g)",
+    "image": "https://images.openfoodfacts.org/images/products/085/176/900/7003/front_en.79.200.jpg",
+    "category": "Chips & snacks",
+    "keyword": "chips"
+  },
+  {
+    "code": "0096619615162",
+    "name": "Kettle Brand Krinkle Cut Pink Salt Potato Chips",
+    "brand": "Kirkland Signature",
+    "pack": "32 oz. (2 lb.) 907g",
+    "image": "https://images.openfoodfacts.org/images/products/009/661/961/5162/front_en.75.200.jpg",
+    "category": "Chips & snacks",
+    "keyword": "chips"
+  },
+  {
+    "code": "0096619656493",
+    "name": "Organic Tortilla Chips",
+    "brand": "Kirkland Signature",
+    "pack": "40 oz",
+    "image": "https://images.openfoodfacts.org/images/products/009/661/965/6493/front_en.84.200.jpg",
+    "category": "Chips & snacks",
+    "keyword": "chips"
+  },
+  {
+    "code": "00614207",
+    "name": "Rolled Corn Tortilla Chips Chili & Lime Flavored",
+    "brand": "trader-joe-s",
+    "pack": "9 oz (255 g)",
+    "image": "https://images.openfoodfacts.org/images/products/00614207/front_en.101.200.jpg",
+    "category": "Chips & snacks",
+    "keyword": "chips"
+  },
+  {
+    "code": "0850036699187",
+    "name": "Sweet Potato Chips Sea Salt",
+    "brand": "Jackson's",
+    "pack": "16 ounces",
+    "image": "https://images.openfoodfacts.org/images/products/085/003/669/9187/front_en.44.200.jpg",
+    "category": "Chips & snacks",
+    "keyword": "chips"
+  },
+  {
+    "code": "8425197712024",
+    "name": "Chocolate con leche y almendras",
+    "brand": "CHOCOLATES MARUJA S.L.",
+    "pack": "150 g",
+    "image": "https://images.openfoodfacts.org/images/products/842/519/771/2024/front_en.60.200.jpg",
+    "category": "Food",
+    "keyword": "chocolate"
+  },
+  {
+    "code": "0857777004232",
+    "name": "Chocolate Sea Salt RXBAR",
+    "brand": "RXBAR",
+    "pack": "1 bar (52g)",
+    "image": "https://images.openfoodfacts.org/images/products/085/777/700/4232/front_en.256.200.jpg",
+    "category": "energy bars",
+    "keyword": "chocolate"
+  },
+  {
+    "code": "0811620021951",
+    "name": "Core Power High Protein Milk Shake Chocolate",
+    "brand": "fairlife",
+    "pack": "14oz",
+    "image": "https://images.openfoodfacts.org/images/products/081/162/002/1951/front_en.869.200.jpg",
+    "category": "protein shakes",
+    "keyword": "chocolate"
+  },
+  {
+    "code": "20005832",
+    "name": "Dark chocolate 50% Cocoa",
+    "brand": "fin-carre",
+    "pack": "100g",
+    "image": "https://images.openfoodfacts.org/images/products/20005832/front_en.253.200.jpg",
+    "category": "dark chocolates",
+    "keyword": "chocolate"
+  },
+  {
+    "code": "0850068582013",
+    "name": "Dark Chocolate Pistachio Almond Cranberry Bites",
+    "brand": "Jojo's",
+    "pack": "408 g",
+    "image": "https://images.openfoodfacts.org/images/products/085/006/858/2013/front_en.58.200.jpg",
+    "category": "dark chocolate bar with dried fruits",
+    "keyword": "chocolate"
+  },
+  {
+    "code": "7614500010617",
+    "name": "Dark Chocolate with Honey and Almond Nougat",
+    "brand": "toblerone",
+    "pack": "100 G",
+    "image": "https://images.openfoodfacts.org/images/products/761/450/001/0617/front_en.118.200.jpg",
+    "category": "swiss chocolates",
+    "keyword": "chocolate"
+  },
+  {
+    "code": "0716270001660",
+    "name": "Ginger Crystallized In Dark Chocolate",
+    "brand": "Chocolove",
+    "pack": "3.2 g",
+    "image": "https://images.openfoodfacts.org/images/products/071/627/000/1660/front_en.41.200.jpg",
+    "category": "Groceries",
+    "keyword": "chocolate"
+  },
+  {
+    "code": "0857549004248",
+    "name": "heavenly hunks RIDICULOUSLY AMAZING ORGANIC OATMEAL DARK CHOCOLATE",
+    "brand": "heavenly hunks",
+    "pack": "22 oz",
+    "image": "https://images.openfoodfacts.org/images/products/085/754/900/4248/front_en.77.200.jpg",
+    "category": "bars",
+    "keyword": "chocolate"
+  },
+  {
+    "code": "0850000429116",
+    "name": "Barebells Cookies & Cream Protein Bar",
+    "brand": "barebells",
+    "pack": "55g",
+    "image": "https://images.openfoodfacts.org/images/products/085/000/042/9116/front_en.263.200.jpg",
+    "category": "protein bars",
+    "keyword": "cookies"
+  },
+  {
+    "code": "0810291001002",
+    "name": "Chocolate Chip Cookies",
+    "brand": "Tate's Bake Shop",
+    "pack": "7 oz",
+    "image": "https://images.openfoodfacts.org/images/products/081/029/100/1002/front_en.34.200.jpg",
+    "category": "biscuits",
+    "keyword": "cookies"
+  },
+  {
+    "code": "0044000060251",
+    "name": "Chocolate Sandwich Cookies",
+    "brand": "oreo",
+    "pack": "530 g",
+    "image": "https://images.openfoodfacts.org/images/products/004/400/006/0251/front_en.59.200.jpg",
+    "category": "chocolate sandwich cookies",
+    "keyword": "cookies"
+  },
+  {
+    "code": "0705599020308",
+    "name": "COOKIE BUTTER GRANOLA",
+    "brand": "KODIAK",
+    "pack": "11 oz",
+    "image": "https://images.openfoodfacts.org/images/products/070/559/902/0308/front_en.271.200.jpg",
+    "category": "mix of grains and raisins",
+    "keyword": "cookies"
+  },
+  {
+    "code": "0888849000005",
+    "name": "Cookies & Cream Protein Bar",
+    "brand": "Quest",
+    "pack": "60g",
+    "image": "https://images.openfoodfacts.org/images/products/088/884/900/0005/front_en.310.200.jpg",
+    "category": "Protein supplements",
+    "keyword": "cookies"
+  },
+  {
+    "code": "0856069005193",
+    "name": "Crunchy Almond Flour Cookies Chocolate Chip",
+    "brand": "Simple Mills",
+    "pack": "5,5 oz",
+    "image": "https://images.openfoodfacts.org/images/products/085/606/900/5193/front_en.30.200.jpg",
+    "category": "biscuits",
+    "keyword": "cookies"
+  },
+  {
+    "code": "0096619193738",
+    "name": "Protein Bar Cookies and Cream",
+    "brand": "Kirkland Signature",
+    "pack": "",
+    "image": "https://images.openfoodfacts.org/images/products/009/661/919/3738/front_en.3.200.jpg",
+    "category": "protein bars",
+    "keyword": "cookies"
+  },
+  {
+    "code": "0096619516698",
+    "name": "Protein Bar Variety Pack - Chocolate Brownie & Chocolate Chip Cookie Dough",
+    "brand": "Kirkland Signature",
+    "pack": "20 x 2.12 oz",
+    "image": "https://images.openfoodfacts.org/images/products/009/661/951/6698/front_en.94.200.jpg",
+    "category": "protein bars",
+    "keyword": "cookies"
+  },
+  {
+    "code": "0856069005957",
+    "name": "Almond Flour Crackers - Fine Ground Sea Salt",
+    "brand": "Simple Mills",
+    "pack": "2 x 10 oz",
+    "image": "https://images.openfoodfacts.org/images/products/085/606/900/5957/front_en.78.200.jpg",
+    "category": "crackers appetizers",
+    "keyword": "crackers"
+  },
+  {
+    "code": "0014100075233",
+    "name": "Goldfish Baked Snack Crackers Cheddar",
+    "brand": "Pepperidge Farm",
+    "pack": "1 oz (28g)",
+    "image": "https://images.openfoodfacts.org/images/products/001/410/007/5233/front_en.126.200.jpg",
+    "category": "Crackers",
+    "keyword": "crackers"
+  },
+  {
+    "code": "0044000004637",
+    "name": "Honey Maid Graham Crackers",
+    "brand": "Honey Maid",
+    "pack": "14.4 oz (408g)",
+    "image": "https://images.openfoodfacts.org/images/products/004/400/000/4637/front_en.112.200.jpg",
+    "category": "biscuits",
+    "keyword": "crackers"
+  },
+  {
+    "code": "0024100106851",
+    "name": "Original Baked Snack Crackers",
+    "brand": "cheez-it",
+    "pack": "12.4 oz",
+    "image": "https://images.openfoodfacts.org/images/products/002/410/010/6851/front_en.64.200.jpg",
+    "category": "crackers appetizers",
+    "keyword": "crackers"
+  },
+  {
+    "code": "5060198820052",
+    "name": "Peter's Yard Original Sourdough Crackers",
+    "brand": "Peter's Yard",
+    "pack": "90g",
+    "image": "https://images.openfoodfacts.org/images/products/506/019/882/0052/front_en.12.200.jpg",
+    "category": "crispbreads",
+    "keyword": "crackers"
+  },
+  {
+    "code": "0044000031114",
+    "name": "Ritz Crackers the original",
+    "brand": "Ritz",
+    "pack": "13.7 OZ (388g)",
+    "image": "https://images.openfoodfacts.org/images/products/004/400/003/1114/front_en.64.200.jpg",
+    "category": "crackers appetizers",
+    "keyword": "crackers"
+  },
+  {
+    "code": "00036634",
+    "name": "Chicken Gyoza Potstickers Dark Chicken Meat & Vegetable Dumplings",
+    "brand": "trader-joe-s",
+    "pack": "454g",
+    "image": "https://images.openfoodfacts.org/images/products/00036634/front_en.72.200.jpg",
+    "category": "gyoza",
+    "keyword": "dumplings"
+  },
+  {
+    "code": "0807176711705",
+    "name": "Mini Wontons Chicken & Vegetable Dumplings",
+    "brand": "bibigo",
+    "pack": "24 oz",
+    "image": "https://images.openfoodfacts.org/images/products/080/717/671/1705/front_en.70.200.jpg",
+    "category": "frozen foods",
+    "keyword": "dumplings"
+  },
+  {
+    "code": "20093969",
+    "name": "Plum dumplings",
+    "brand": "chef-select",
+    "pack": "1000g",
+    "image": "https://images.openfoodfacts.org/images/products/20093969/front_en.8.200.jpg",
+    "category": "Plum dumplings",
+    "keyword": "dumplings"
+  },
+  {
+    "code": "0016000226623",
+    "name": "Pork & Cabbage Dumplings",
+    "brand": "Wanchai Ferry",
+    "pack": "",
+    "image": "https://images.openfoodfacts.org/images/products/001/600/022/6623/front_en.6.200.jpg",
+    "category": "meals",
+    "keyword": "dumplings"
+  },
+  {
+    "code": "00947787",
+    "name": "Pork Shu Mai Pork Dumplings",
+    "brand": "trader-joe-s",
+    "pack": "9 oz",
+    "image": "https://images.openfoodfacts.org/images/products/00947787/front_en.6.200.jpg",
+    "category": "chinese dumplings",
+    "keyword": "dumplings"
+  },
+  {
+    "code": "0810130080007",
+    "name": "Pork Soup Dumpling",
+    "brand": "Mila",
+    "pack": "44 oz",
+    "image": "https://images.openfoodfacts.org/images/products/081/013/008/0007/front_en.23.200.jpg",
+    "category": "frozen snacks and starters",
+    "keyword": "dumplings"
+  },
+  {
+    "code": "00101622",
+    "name": "Potstickers Pork & Vegetable Dumplings",
+    "brand": "trader-joe-s",
+    "pack": "16 oz",
+    "image": "https://images.openfoodfacts.org/images/products/00101622/front_en.42.200.jpg",
+    "category": "japanese ravioli",
+    "keyword": "dumplings"
+  },
+  {
+    "code": "0807176711446",
+    "name": "Steamed Dumplings",
+    "brand": "bibigo",
+    "pack": "",
+    "image": "https://images.openfoodfacts.org/images/products/080/717/671/1446/front_en.43.200.jpg",
+    "category": "steamed dumplings",
+    "keyword": "dumplings"
+  },
+  {
+    "code": "0856312002795",
+    "name": "Chocolate Reduced Fat Ultra-filtered Milk",
+    "brand": "fairlife",
+    "pack": "52 fl oz",
+    "image": "https://images.openfoodfacts.org/images/products/085/631/200/2795/front_en.852.200.jpg",
+    "category": "Dairy & eggs",
+    "keyword": "milk"
+  },
+  {
+    "code": "0856312002771",
+    "name": "Fairlife 2% Reduced Fat ultra-filtered milk",
+    "brand": "fa!rlife",
+    "pack": "1.5 l",
+    "image": "https://images.openfoodfacts.org/images/products/085/631/200/2771/front_en.969.200.jpg",
+    "category": "Dairy & eggs",
+    "keyword": "milk"
+  },
+  {
+    "code": "0856312002757",
+    "name": "Fairlife Nonfat Ultra-Filtered Milk",
+    "brand": "Fairlife",
+    "pack": "52 FL OZ / 1.5L",
+    "image": "https://images.openfoodfacts.org/images/products/085/631/200/2757/front_en.1316.200.jpg",
+    "category": "Dairy & eggs",
+    "keyword": "milk"
+  },
+  {
+    "code": "0811130033727",
+    "name": "nufri chocolate milk shake",
+    "brand": "Nurri",
+    "pack": "",
+    "image": "https://images.openfoodfacts.org/images/products/081/113/003/3727/front_en.2200.200.jpg",
+    "category": "Dairy & eggs",
+    "keyword": "milk"
+  },
+  {
+    "code": "6111032009665",
+    "name": "Semi-skimmed milk",
+    "brand": "Salim",
+    "pack": "470 ml",
+    "image": "https://images.openfoodfacts.org/images/products/611/103/200/9665/front_en.35.200.jpg",
+    "category": "Dairy & eggs",
+    "keyword": "milk"
+  },
+  {
+    "code": "0078742351865",
+    "name": "Whole Milk",
+    "brand": "Great Value",
+    "pack": "1 gallon",
+    "image": "https://images.openfoodfacts.org/images/products/007/874/235/1865/front_en.138.200.jpg",
+    "category": "Dairy & eggs",
+    "keyword": "milk"
+  },
+  {
+    "code": "0093966513004",
+    "name": "Whole Milk Vitamin D",
+    "brand": "Cooperative Regions Of Organic Producer Pools, Organic Valley",
+    "pack": "64oz",
+    "image": "https://images.openfoodfacts.org/images/products/009/396/651/3004/front_en.35.200.jpg",
+    "category": "Dairy & eggs",
+    "keyword": "milk"
+  },
+  {
+    "code": "0811620020169",
+    "name": "Whole ultra-filtered milk",
+    "brand": "fairlife",
+    "pack": "52 fl oz",
+    "image": "https://images.openfoodfacts.org/images/products/081/162/002/0169/front_en.308.200.jpg",
+    "category": "Dairy & eggs",
+    "keyword": "milk"
+  },
+  {
+    "code": "0009542438685",
+    "name": "Classic recipe oat milk chocolate",
+    "brand": "lindt",
+    "pack": "",
+    "image": "https://images.openfoodfacts.org/images/products/000/954/243/8685/front_en.3.200.jpg",
+    "category": "milk chocolates",
+    "keyword": "oat milk"
+  },
+  {
+    "code": "0077567003393",
+    "name": "Non-Dairy Vanilla Frozen Oat Milk Dessert",
+    "brand": "Breyers",
+    "pack": "",
+    "image": "https://images.openfoodfacts.org/images/products/007/756/700/3393/front_en.3.200.jpg",
+    "category": "ice creams and sorbets",
+    "keyword": "oat milk"
+  },
+  {
+    "code": "0096619237494",
+    "name": "Oat Milk",
+    "brand": "Kirkland Signature",
+    "pack": "6 x 1 qt",
+    "image": "https://images.openfoodfacts.org/images/products/009/661/923/7494/front_en.121.200.jpg",
+    "category": "oat based drinks",
+    "keyword": "oat milk"
+  },
+  {
+    "code": "0190646641016",
+    "name": "Oat-Milk",
+    "brand": "oatly",
+    "pack": "64 fl oz",
+    "image": "https://images.openfoodfacts.org/images/products/019/064/664/1016/front_en.208.200.jpg",
+    "category": "oat based drinks",
+    "keyword": "oat milk"
+  },
+  {
+    "code": "0194346158386",
+    "name": "Plant Based Chocolate Oat milk Frozen Dessert",
+    "brand": "Bettergoods",
+    "pack": "",
+    "image": "https://images.openfoodfacts.org/images/products/019/434/615/8386/front_en.5.200.jpg",
+    "category": "plant based ice cream bars",
+    "keyword": "oat milk"
+  },
+  {
+    "code": "0850038717193",
+    "name": "simple oat milk",
+    "brand": "mooala",
+    "pack": "",
+    "image": "https://images.openfoodfacts.org/images/products/085/003/871/7193/front_en.12.200.jpg",
+    "category": "oat based drinks",
+    "keyword": "oat milk"
+  },
+  {
+    "code": "0190646631994",
+    "name": "Sweet and creamy oat milk creamer",
+    "brand": "oatly",
+    "pack": "32 fl oz",
+    "image": "https://images.openfoodfacts.org/images/products/019/064/663/1994/front_en.48.200.jpg",
+    "category": "milk substitutes",
+    "keyword": "oat milk"
+  },
+  {
+    "code": "0850021228873",
+    "name": "Whole Cacao Milk Chocolate Bar Oat Milk",
+    "brand": "blue-stripes",
+    "pack": "",
+    "image": "https://images.openfoodfacts.org/images/products/085/002/122/8873/front_en.5.200.jpg",
+    "category": "Packaged groceries",
+    "keyword": "oat milk"
+  },
+  {
+    "code": "0064144043156",
+    "name": "Beef Ravioli in Pasta Sauce",
+    "brand": "Chef Boyardee",
+    "pack": "425 g",
+    "image": "https://images.openfoodfacts.org/images/products/006/414/404/3156/front_en.115.200.jpg",
+    "category": "Pasta & pantry",
+    "keyword": "pasta"
+  },
+  {
+    "code": "0853479006758",
+    "name": "Brami Protein Pasta Fusilli Protein Pasta",
+    "brand": "BRAMI",
+    "pack": "12 oz",
+    "image": "https://images.openfoodfacts.org/images/products/085/347/900/6758/front_en.132.200.jpg",
+    "category": "Pasta & pantry",
+    "keyword": "pasta"
+  },
+  {
+    "code": "4099100195774",
+    "name": "MARINARA PASTA SAUCE",
+    "brand": "Simply Nature",
+    "pack": "",
+    "image": "https://images.openfoodfacts.org/images/products/409/910/019/5774/front_en.39.200.jpg",
+    "category": "Pasta & pantry",
+    "keyword": "pasta"
+  },
+  {
+    "code": "0021000658930",
+    "name": "ORIGINAL SHELL PASTA & CHEESE SAUCE",
+    "brand": "velveeta",
+    "pack": "12 oz (340g)",
+    "image": "https://images.openfoodfacts.org/images/products/002/100/065/8930/front_en.66.200.jpg",
+    "category": "Pasta & pantry",
+    "keyword": "pasta"
+  },
+  {
+    "code": "0041129395905",
+    "name": "Pasta Sauce",
+    "brand": "Classico Organic",
+    "pack": "32unknown",
+    "image": "https://images.openfoodfacts.org/images/products/004/112/939/5905/front_en.31.200.jpg",
+    "category": "Pasta & pantry",
+    "keyword": "pasta"
+  },
+  {
+    "code": "3270160865086",
+    "name": "Pâtes Orzo",
+    "brand": "Picard",
+    "pack": "900 g",
+    "image": "https://images.openfoodfacts.org/images/products/327/016/086/5086/front_fr.4.200.jpg",
+    "category": "Pasta & pantry",
+    "keyword": "pasta"
+  },
+  {
+    "code": "0853479006895",
+    "name": "Protein Pasta",
+    "brand": "Brami",
+    "pack": "4 lb",
+    "image": "https://images.openfoodfacts.org/images/products/085/347/900/6895/front_en.32.200.jpg",
+    "category": "Pasta & pantry",
+    "keyword": "pasta"
+  },
+  {
+    "code": "0041129077122",
+    "name": "Tomato & Basil Pasta Sauce",
+    "brand": "Classico",
+    "pack": "24 oz",
+    "image": "https://images.openfoodfacts.org/images/products/004/112/907/7122/front_en.28.200.jpg",
+    "category": "Pasta & pantry",
+    "keyword": "pasta"
+  },
+  {
+    "code": "0051500255162",
+    "name": "Creamy Peanut Butter",
+    "brand": "Jif",
+    "pack": "16oz",
+    "image": "https://images.openfoodfacts.org/images/products/005/150/025/5162/front_en.197.200.jpg",
+    "category": "creamy peanut butters",
+    "keyword": "peanut butter"
+  },
+  {
+    "code": "0037600223324",
+    "name": "Creamy Peanut Butter",
+    "brand": "SKIPPY",
+    "pack": "1.36 kg",
+    "image": "https://images.openfoodfacts.org/images/products/003/760/022/3324/front_en.144.200.jpg",
+    "category": "nut butters",
+    "keyword": "peanut butter"
+  },
+  {
+    "code": "0037600110754",
+    "name": "Creamy Peanut Butter",
+    "brand": "Skippy",
+    "pack": "16.3oz",
+    "image": "https://images.openfoodfacts.org/images/products/003/760/011/0754/front_en.105.200.jpg",
+    "category": "peanut butters",
+    "keyword": "peanut butter"
+  },
+  {
+    "code": "0051500240946",
+    "name": "CREAMY PEANUT BUTTER",
+    "brand": "Jif",
+    "pack": "48unknown",
+    "image": "https://images.openfoodfacts.org/images/products/005/150/024/0946/front_en.199.200.jpg",
+    "category": "creamy peanut butters",
+    "keyword": "peanut butter"
+  },
+  {
+    "code": "0051500720011",
+    "name": "CREAMY PEANUT BUTTER",
+    "brand": "Jif",
+    "pack": "1133 g",
+    "image": "https://images.openfoodfacts.org/images/products/005/150/072/0011/front_en.132.200.jpg",
+    "category": "creamy peanut butters",
+    "keyword": "peanut butter"
+  },
+  {
+    "code": "0051500255377",
+    "name": "Extra Crunchy Peanut Butter",
+    "brand": "Jif",
+    "pack": "16 oz (1 lb) 454 g",
+    "image": "https://images.openfoodfacts.org/images/products/005/150/025/5377/front_en.70.200.jpg",
+    "category": "crunchy peanut butters",
+    "keyword": "peanut butter"
+  },
+  {
+    "code": "0096619555505",
+    "name": "Organic Creamy Peanut Butter",
+    "brand": "Kirkland",
+    "pack": "793.8 g",
+    "image": "https://images.openfoodfacts.org/images/products/009/661/955/5505/front_en.466.200.jpg",
+    "category": "creamy peanut butters",
+    "keyword": "peanut butter"
+  },
+  {
+    "code": "0096619336753",
+    "name": "Peanut Butter Pretzels",
+    "brand": "Kirkland Signature",
+    "pack": "55 oz",
+    "image": "https://images.openfoodfacts.org/images/products/009/661/933/6753/front_en.193.200.jpg",
+    "category": "pretzel",
+    "keyword": "peanut butter"
+  },
+  {
+    "code": "8801073142312",
+    "name": "15001217 Carbonara Buldak Spicy Ramen",
+    "brand": "Buldak",
+    "pack": "5 x 130g",
+    "image": "https://images.openfoodfacts.org/images/products/880/107/314/2312/front_en.91.200.jpg",
+    "category": "noodles",
+    "keyword": "ramen"
+  },
+  {
+    "code": "8801073211254",
+    "name": "Buldak Artificial Spicy Chicken Flavor Ramen",
+    "brand": "Samyang",
+    "pack": "70g",
+    "image": "https://images.openfoodfacts.org/images/products/880/107/321/1254/front_en.9.200.jpg",
+    "category": "instant noodles",
+    "keyword": "ramen"
+  },
+  {
+    "code": "8801073110502",
+    "name": "Buldak Ramen",
+    "brand": "Samyang",
+    "pack": "4.94 oz (140 g)",
+    "image": "https://images.openfoodfacts.org/images/products/880/107/311/0502/front_en.392.200.jpg",
+    "category": "instant noodles",
+    "keyword": "ramen"
+  },
+  {
+    "code": "8801073113893",
+    "name": "Carboana Buldak Spicy Ramen",
+    "brand": "Samyang",
+    "pack": "130g",
+    "image": "https://images.openfoodfacts.org/images/products/880/107/311/3893/front_en.277.200.jpg",
+    "category": "instant noodles",
+    "keyword": "ramen"
+  },
+  {
+    "code": "0041789001215",
+    "name": "Chicken Ramen",
+    "brand": "Maruchan",
+    "pack": "64g",
+    "image": "https://images.openfoodfacts.org/images/products/004/178/900/1215/front_en.69.200.jpg",
+    "category": "instant noodles",
+    "keyword": "ramen"
+  },
+  {
+    "code": "0070662010037",
+    "name": "Chicken Ramen Noodle Soup",
+    "brand": "Nissin",
+    "pack": "3 oz",
+    "image": "https://images.openfoodfacts.org/images/products/007/066/201/0037/front_en.111.200.jpg",
+    "category": "instant noodle soups",
+    "keyword": "ramen"
+  },
+  {
+    "code": "0070662096314",
+    "name": "Hot & Spicy Chicken Flavor Ramen Noodle Soup",
+    "brand": "Nissin",
+    "pack": "3.32 oz",
+    "image": "https://images.openfoodfacts.org/images/products/007/066/209/6314/front_en.81.200.jpg",
+    "category": "ramen soup",
+    "keyword": "ramen"
+  },
+  {
+    "code": "0041789002113",
+    "name": "Ramen Noodle Soup Chicken Flavor",
+    "brand": "maruchan",
+    "pack": "85 g",
+    "image": "https://images.openfoodfacts.org/images/products/004/178/900/2113/front_en.264.200.jpg",
+    "category": "instant noodles",
+    "keyword": "ramen"
+  },
+  {
+    "code": "0030000169001",
+    "name": "Apple Cinnamon Rice Cakes",
+    "brand": "Quaker",
+    "pack": "185 g (6,53 oz)",
+    "image": "https://images.openfoodfacts.org/images/products/003/000/016/9001/front_en.195.200.jpg",
+    "category": "puffed rice cakes",
+    "keyword": "rice"
+  },
+  {
+    "code": "0073416000148",
+    "name": "Brown Rice Cakes Lightly Salted",
+    "brand": "Lundberg Family Farms",
+    "pack": "241g",
+    "image": "https://images.openfoodfacts.org/images/products/007/341/600/0148/front_en.87.200.jpg",
+    "category": "puffed wholegrain rice cakes",
+    "keyword": "rice"
+  },
+  {
+    "code": "0879890002995",
+    "name": "Crunchmaster Multi-Grain 6-Seed Crunchy Baked Rice Crackers",
+    "brand": "Crunchmaster",
+    "pack": "794 g",
+    "image": "https://images.openfoodfacts.org/images/products/087/989/000/2995/front_en.38.200.jpg",
+    "category": "Multigrain cracker",
+    "keyword": "rice"
+  },
+  {
+    "code": "0038000265013",
+    "name": "Kellogg's Rice Krispies Treats Original",
+    "brand": "kellogg-s",
+    "pack": "22g",
+    "image": "https://images.openfoodfacts.org/images/products/003/800/026/5013/front_en.182.200.jpg",
+    "category": "Dulces",
+    "keyword": "rice"
+  },
+  {
+    "code": "0879890003091",
+    "name": "Multi-Grain Original Crunchy Baked Rice Crackers",
+    "brand": "Crunchmaster",
+    "pack": "",
+    "image": "https://images.openfoodfacts.org/images/products/087/989/000/3091/front_en.25.200.jpg",
+    "category": "appetizers",
+    "keyword": "rice"
+  },
+  {
+    "code": "0748404287947",
+    "name": "Organic Quinoa & Brown Rice with Garlic",
+    "brand": "Seeds of Change",
+    "pack": "2",
+    "image": "https://images.openfoodfacts.org/images/products/074/840/428/7947/front_en.424.200.jpg",
+    "category": "quinoa dishes",
+    "keyword": "rice"
+  },
+  {
+    "code": "0030000169018",
+    "name": "Quaker Lightly Salted Rice Cakes",
+    "brand": "Quaker",
+    "pack": "127g",
+    "image": "https://images.openfoodfacts.org/images/products/003/000/016/9018/front_en.450.200.jpg",
+    "category": "Rice cakes",
+    "keyword": "rice"
+  },
+  {
+    "code": "5000354800931",
+    "name": "Rice Pudding",
+    "brand": "Ambrosia",
+    "pack": "400 g",
+    "image": "https://images.openfoodfacts.org/images/products/500/035/480/0931/front_en.15.200.jpg",
+    "category": "rice puddings",
+    "keyword": "rice"
+  },
+  {
+    "code": "8901595862726",
+    "name": "Dark Soy Sauce",
+    "brand": "ching-s-secret",
+    "pack": "210 g",
+    "image": "https://images.openfoodfacts.org/images/products/890/159/586/2726/front_en.3.200.jpg",
+    "category": "soy sauces",
+    "keyword": "soy sauce"
+  },
+  {
+    "code": "0078895126396",
+    "name": "Premium Soy Sauce",
+    "brand": "lee-kum-kee",
+    "pack": "500ml",
+    "image": "https://images.openfoodfacts.org/images/products/007/889/512/6396/front_en.220.200.jpg",
+    "category": "Chinese foods",
+    "keyword": "soy sauce"
+  },
+  {
+    "code": "04139946",
+    "name": "Soy sauce",
+    "brand": "Kikkoman, Kikkoman Sales Usa  Inc.",
+    "pack": "148 ml",
+    "image": "https://images.openfoodfacts.org/images/products/04139946/front_en.24.200.jpg",
+    "category": "Groceries",
+    "keyword": "soy sauce"
+  },
+  {
+    "code": "0041390001055",
+    "name": "Soy Sauce",
+    "brand": "Kikkoman",
+    "pack": "296ml",
+    "image": "https://images.openfoodfacts.org/images/products/004/139/000/1055/front_en.95.200.jpg",
+    "category": "soy sauces",
+    "keyword": "soy sauce"
+  },
+  {
+    "code": "04139247",
+    "name": "Soy Sauce",
+    "brand": "Kikkoman",
+    "pack": "10 fl oz",
+    "image": "https://images.openfoodfacts.org/images/products/04139247/front_en.43.200.jpg",
+    "category": "Groceries",
+    "keyword": "soy sauce"
+  },
+  {
+    "code": "0041390000904",
+    "name": "Soy Sauce",
+    "brand": "Kikkoman",
+    "pack": "15 fl oz",
+    "image": "https://images.openfoodfacts.org/images/products/004/139/000/0904/front_en.31.200.jpg",
+    "category": "Undefined",
+    "keyword": "soy sauce"
+  },
+  {
+    "code": "0041390001109",
+    "name": "Soy Sauce",
+    "brand": "Kikkoman",
+    "pack": "15 ml",
+    "image": "https://images.openfoodfacts.org/images/products/004/139/000/1109/front_en.81.200.jpg",
+    "category": "Undefined",
+    "keyword": "soy sauce"
+  },
+  {
+    "code": "04139344",
+    "name": "Soy Sauce",
+    "brand": "Kikkoman",
+    "pack": "20 fl oz (591 mL)",
+    "image": "https://images.openfoodfacts.org/images/products/04139344/front_en.53.200.jpg",
+    "category": "soy sauces",
+    "keyword": "soy sauce"
+  },
+  {
+    "code": "9310653102626",
+    "name": "Greek Yogurt",
+    "brand": "Chobani",
+    "pack": "907g",
+    "image": "https://images.openfoodfacts.org/images/products/931/065/310/2626/front_en.154.200.jpg",
+    "category": "greek style yogurts",
+    "keyword": "yogurt"
+  },
+  {
+    "code": "0894700010137",
+    "name": "Greek Yogurt Nonfat Plain",
+    "brand": "chobani",
+    "pack": "32 OZ",
+    "image": "https://images.openfoodfacts.org/images/products/089/470/001/0137/front_en.838.200.jpg",
+    "category": "greek style yogurts",
+    "keyword": "yogurt"
+  },
+  {
+    "code": "0894700010014",
+    "name": "Greek Yogurt Nonfat Plain",
+    "brand": "Chobani",
+    "pack": "5.3 oz",
+    "image": "https://images.openfoodfacts.org/images/products/089/470/001/0014/front_en.106.200.jpg",
+    "category": "greek style yogurts",
+    "keyword": "yogurt"
+  },
+  {
+    "code": "0894700010144",
+    "name": "Greek Yogurt Vanilla",
+    "brand": "Chobani",
+    "pack": "32 oz",
+    "image": "https://images.openfoodfacts.org/images/products/089/470/001/0144/front_en.272.200.jpg",
+    "category": "greek style yogurts",
+    "keyword": "yogurt"
+  },
+  {
+    "code": "0818290018571",
+    "name": "Greek Yogurt Vanilla Flavored",
+    "brand": "Chobani Zero Sugar",
+    "pack": "32oz",
+    "image": "https://images.openfoodfacts.org/images/products/081/829/001/8571/front_en.197.200.jpg",
+    "category": "greek style yogurts",
+    "keyword": "yogurt"
+  },
+  {
+    "code": "4099100150889",
+    "name": "NONFAT GREEK YOGURT",
+    "brand": "Friendly Farms",
+    "pack": "850 g",
+    "image": "https://images.openfoodfacts.org/images/products/409/910/015/0889/front_en.208.200.jpg",
+    "category": "greek style yogurts",
+    "keyword": "yogurt"
+  },
+  {
+    "code": "0036632019448",
+    "name": "Oikos Triple Zero Blended Greek Yogurt Vanilla",
+    "brand": "Oikos",
+    "pack": "32 oz",
+    "image": "https://images.openfoodfacts.org/images/products/003/663/201/9448/front_en.744.200.jpg",
+    "category": "greek style yogurts",
+    "keyword": "yogurt"
+  },
+  {
+    "code": "0096619483556",
+    "name": "organic GREEK YOGURT plain",
+    "brand": "KIRKLAND Signature",
+    "pack": "1.36 kg (48oz)",
+    "image": "https://images.openfoodfacts.org/images/products/009/661/948/3556/front_en.648.200.jpg",
+    "category": "greek style yogurts",
+    "keyword": "yogurt"
+  }
+];
+
+const groups = {
+  "Produce": ["🍎","Apples|Avocados|Bananas|Berries|Blueberries|Broccoli|Cabbage|Carrots|Cauliflower|Celery|Cilantro|Cucumbers|Garlic|Ginger|Grapes|Green onions|Jalapeños|Lemons|Lettuce|Limes|Mangoes|Mushrooms|Onions|Oranges|Peaches|Pears|Peppers|Pineapple|Potatoes|Spinach|Strawberries|Sweet potatoes|Tomatoes|Zucchini|Bok choy|Daikon|Napa cabbage"],
+  "Dairy & eggs": ["🥛","Whole milk|2% milk|Skim milk|Chocolate milk|Lactose-free milk|Unsweetened almond milk|Oat milk|Soy milk|Butter|Cheddar cheese|Cottage cheese|Cream cheese|Eggs|Greek yogurt|Half-and-half|Heavy cream|Mozzarella|Parmesan|Sour cream|Yogurt"],
+  "Chips & snacks": ["🍿","Potato chips|Tortilla chips|Barbecue chips|Kettle chips|Corn chips|Pita chips|Cheese puffs|Crackers|Granola bars|Mixed nuts|Popcorn|Pretzels|Rice crackers|Trail mix|Seaweed snacks"],
+  "Candy & sweets": ["🍬","Candy bars|Caramels|Chocolate chips|Dark chocolate|Gummy bears|Hard candy|Jelly beans|Peanut butter cups|Sour gummies|Cookies|Pocky"],
+  "Pasta & pantry": ["🍝","Angel hair pasta|Elbow macaroni|Penne pasta|Rigatoni|Rotini|Spaghetti|Whole wheat pasta|Jasmine rice|Brown rice|Sushi rice|Flour|Sugar|Black beans|Chickpeas|Lentils|Canned tomatoes|Oats|Pasta sauce|Peanut butter|Olive oil|Coconut milk|Soy sauce|Rice noodles|Ramen|Udon noodles|Sesame oil|Miso paste|Gochujang|Fish sauce|Rice vinegar|Curry paste|Kewpie mayonnaise"],
+  "Meat & seafood": ["🍗","Bacon|Chicken breast|Chicken thighs|Chicken wings|Ground beef|Ground turkey|Pork chops|Salmon|Shrimp|Steak|Tilapia|Tuna|Rotisserie chicken"],
+  "Bread & bakery": ["🍞","Bagels|Baguette|Croissants|Dinner rolls|English muffins|Hamburger buns|Pita bread|Sandwich bread|Sourdough|Tortillas"],
+  "Frozen": ["🧊","Chicken nuggets|Frozen berries|Frozen pizza|Frozen dumplings|Frozen edamame|Frozen vegetables|French fries|Ice cream|Waffles"],
+  "Drinks": ["🧃","Apple juice|Bottled water|Coffee|Cola|Green tea|Orange juice|Sparkling water|Sports drinks"],
+};
+const catalog = Object.entries(groups).flatMap(([category, [emoji, names]]) =>
+  names.split("|").map(name => ({name, category, emoji, image:""})));
+function matches(query) {
+  const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  return catalog.filter(p => terms.every(term => p.name.toLowerCase().includes(term)))
+    .sort((a,b) => Number(b.name.toLowerCase().startsWith(terms.join(" "))) -
+      Number(a.name.toLowerCase().startsWith(terms.join(" "))) || a.name.localeCompare(b.name));
+}
+function safeImage(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname === "images.openfoodfacts.org" ? url.href : "";
+  } catch { return ""; }
+}
+const departments = {
+  milk:"Dairy & eggs", chips:"Chips & snacks", candy:"Candy & sweets", pasta:"Pasta & pantry"
+};
+function photoQuery(query) {
+  const clean = query.replace(/[^\p{L}\p{N} .%'-]/gu," ").trim();
+  const scope = ' countries:"en:united-states"';
+  if (clean.toLowerCase() === "milk") return 'product_name:milk categories:"en:milks"' + scope;
+  return clean ? 'product_name:"' + clean + '"' + scope : "";
+}
+function photoProducts(data,query) {
+  const results = [];
+  for (const p of data.hits ?? []) {
+    const front = p.images?.selected?.front ?? {};
+    const language = front.en ? "en" : front[p.lc] ? p.lc : Object.keys(front)[0];
+    const revision = front[language]?.rev;
+    if (!p.product_name || !/^\d{8,24}$/.test(p.code) || !/^[a-z-]{2,10}$/.test(language) || !Number.isInteger(revision)) continue;
+    const path = p.code.length <= 8 ? p.code : p.code.replace(/^(\d{3})(\d{3})(\d{3})(.+)$/,"$1/$2/$3/$4");
+    const category = departments[query.toLowerCase()] ??
+      (p.categories?.filter(tag => tag.startsWith("en:")).at(-1) ?? "Packaged groceries").replace(/^en:/,"").replaceAll("-"," ");
+    results.push({
+      code:p.code,
+      name:String(p.product_name).slice(0,120),
+      brand:(p.brands ?? []).map(brand => brand.replace(/^xx:/,"")).join(", ").slice(0,90),
+      pack:String(p.quantity || "").slice(0,70),
+      image:`https://images.openfoodfacts.org/images/products/${path}/front_${language}.${revision}.200.jpg`,
+      category
+    });
+  }
+  return results;
+}
+function starterMatches(query) {
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return starterPhotos.filter(product => terms.every(term =>
+    [product.name,product.brand,product.category,product.keyword].join(" ").toLowerCase().includes(term)));
+}
+async function photoSearch(query,signal) {
+  const q = photoQuery(query);
+  if (!q) return [];
+  const url = new URL("https://search.openfoodfacts.org/search");
+  url.search = new URLSearchParams({q, sort_by:"-unique_scans_n", page_size:"36",
+    fields:"code,product_name,brands,quantity,images,categories,lc"});
+  const response = await fetch(url,{signal});
+  if (!response.ok) throw new Error("Catalog provider unavailable");
+  return photoProducts(await response.json(),query).slice(0,24);
+}
+
+function ingredientRows(text) {
+  const lines = text.split(/\r?\n/).map(line => line.trim().replace(/^[•●▪*-]\s*/, "")).filter(Boolean);
+  return lines.map(line => {
+    if (line.includes("|")) {
+      const [amount, ...name] = line.split("|");
+      return {name:name.join("|").trim(), amount:amount.trim()};
+    }
+    const amount = line.match(/^(\d+\s+\d+\/\d+|\d+\/\d+|\d+[¼½¾⅓⅔⅛⅜⅝⅞]|\d+(?:[.,]\d+)?|[¼½¾⅓⅔⅛⅜⅝⅞])(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?(?:\s*(?:cups?|tbsp\.?|tsp\.?|tablespoons?|teaspoons?|ounces?|oz\.?|lbs?\.?|pounds?|grams?|kg|mg|g|ml|liters?|l|cloves?|cans?|packages?|pinches?|sticks?)\b\.?)?\s+/i);
+    return amount ? {name:line.slice(amount[0].length).trim(), amount:amount[0].trim()} : {name:line,amount:""};
+  }).filter(row => row.name).slice(0,100).map(row => ({name:row.name.slice(0,120),amount:row.amount.slice(0,80)}));
+}
+function parseScan(text) {
+  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const start = lines.findIndex(line => /^ingredients?\s*:?$/i.test(line));
+  const area = start >= 0 ? lines.slice(start + 1) : lines;
+  const end = area.findIndex(line => /^(directions|instructions|method|preparation|steps|nutrition|notes)\b/i.test(line));
+  const body = end < 0 ? area : area.slice(0,end);
+  const candidates = start >= 0 ? body : body.filter(line => /^[•●▪*¼½¾⅓⅔⅛\d]/.test(line));
+  return {title:start > 0 ? lines[0] : "", ingredients:ingredientRows(candidates.join("\n"))};
+}
+let tesseract;
+async function scanPhoto(file, onProgress) {
+  if (file.size > 22 * 1024 * 1024) throw new Error("Choose a photo smaller than 22 MB.");
+  const image = new Image();
+  const url = URL.createObjectURL(file);
+  const canvas = document.createElement("canvas");
+  try {
+    image.src = url;
+    await image.decode();
+    const scale = Math.min(1, 2000 / Math.max(image.width,image.height));
+    canvas.width = Math.max(1,Math.round(image.width*scale));
+    canvas.height = Math.max(1,Math.round(image.height*scale));
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  } catch { throw new Error("This photo could not be opened. Try a JPEG, PNG or screenshot."); }
+  finally { URL.revokeObjectURL(url); }
+  tesseract ??= new Promise((resolve,reject) => {
+    if (window.Tesseract) return resolve(window.Tesseract);
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js";
+    script.onload = () => resolve(window.Tesseract);
+    script.onerror = () => { tesseract = null; script.remove(); reject(new Error("OCR could not load. Check your internet connection.")); };
+    document.head.append(script);
+  });
+  const engine = await tesseract;
+  const worker = await engine.createWorker("eng",1,{logger:m => {
+    if (m.status === "recognizing text") onProgress(Math.round(m.progress*100));
+  }});
+  try { return (await worker.recognize(canvas)).data.text; }
+  finally { await worker.terminate(); }
+}
+
+const sharingEnabled = Boolean(firebaseConfig?.projectId);
+const validKey = key => /^[a-f0-9]{48}$/.test(key);
+function newKey() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2,"0")).join("");
+}
+let client;
+async function connect() {
+  if (!sharingEnabled) throw new Error("Family sharing requires Firebase setup.");
+  if (!client) client = Promise.all([
+    import("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js"),
+    import("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js"),
+    import("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js")
+  ]).then(async ([app, authLib, fs]) => {
+    const project = app.initializeApp(firebaseConfig);
+    const auth = authLib.getAuth(project);
+    await auth.authStateReady();
+    if (!auth.currentUser) await authLib.signInAnonymously(auth);
+    const db = fs.initializeFirestore(project, {localCache:fs.persistentLocalCache({tabManager:fs.persistentMultipleTabManager()})});
+    return {db,fs};
+  }).catch(error => {client = null; throw error});
+  return client;
+}
+async function openFamily(key, initial, receive, status) {
+  const {db,fs} = await connect();
+  const household = fs.doc(db,"households",key);
+  const entries = fs.collection(household,"entries");
+  if (initial) {
+    const batch = fs.writeBatch(db);
+    batch.set(household,{created:fs.serverTimestamp()});
+    for (const entry of initial) batch.set(fs.doc(entries,entry.id),entry);
+    await batch.commit();
+  } else {
+    const householdRecord = await fs.getDocFromServer(household);
+    if (!householdRecord.exists()) throw new Error("This household link could not be found.");
+  }
+  return familyClient(db,fs,entries,receive,status);
+}
+async function reopenFamily(key, receive, status) {
+  const {db,fs} = await connect();
+  const entries = fs.collection(db,"households",key,"entries");
+  // Reopening an already joined household can display the persistent cache offline.
+  return familyClient(db,fs,entries,receive,status);
+}
+function familyClient(db,fs,entries,receive,status) {
+  return {
+    watch: () => fs.onSnapshot(entries,{includeMetadataChanges:true},snapshot => {
+      receive(snapshot.docs.map(doc => doc.data()),snapshot.metadata.fromCache);
+      status(snapshot.metadata.fromCache ? "Offline · family list" :
+        snapshot.metadata.hasPendingWrites ? "Syncing…" : "Family synced");
+    }, error => status("Sync error",error)),
+    save(changes) {
+      const batch = fs.writeBatch(db);
+      for (const change of changes) {
+        const ref = fs.doc(entries,change.id);
+        if (change.remove) batch.delete(ref);
+        else if (change.patch) batch.update(ref,change.patch);
+        else batch.set(ref,change);
+      }
+      return batch.commit();
+    }
+  };
+}
+
+
+const $ = selector => document.querySelector(selector);
+const node = (tag,text,className) => {
+  const element = document.createElement(tag);
+  if (text != null) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+};
+function button(text,action,className) {
+  const element = node("button",text,className);
+  element.type = "button";
+  element.onclick = action;
+  return element;
+}
+function read(key,fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+  catch { return fallback; }
+}
+const initialStores = ["Giant","Safeway","Asian Market","Costco","Sam’s Club"];
+const defaults = initialStores.map((name,i) => ({id:"store-"+i,kind:"store",name,created:i}));
+let local = read("fc.local",defaults);
+let familyKey = read("fc.key","");
+let entries = familyKey ? read("fc.cache."+familyKey,[]) : local;
+let session, unsubscribe, busy = false, page, timer;
+let editToken = 0;
+let selectedStore = "";
+const native = Boolean(window.Capacitor?.isNativePlatform());
+const byKind = kind => entries.filter(entry => entry.kind === kind).sort((a,b) => a.created-b.created || a.id.localeCompare(b.id));
+const fresh = (kind,name,extra={}) => ({id:crypto.randomUUID(),kind,name,created:Date.now(),...extra});
+function notify(message) {
+  $("#notice").textContent = message;
+  clearTimeout(timer);
+  if(message) timer = setTimeout(() => $("#notice").textContent = "",6500);
+}
+function persist(key,value) {
+  try {localStorage.setItem(key,JSON.stringify(value));}
+  catch {notify("Device storage is full or unavailable. Changes may be lost when you close the app.");}
+}
+function save(changes) {
+  if (busy || (familyKey && !session)) return notify("Connect to your household before editing.");
+  if (session) {
+    session.save(changes).catch(error => notify("Family change failed. "+error.message));
+    return;
+  }
+  const next = new Map(local.map(entry => [entry.id,entry]));
+  for (const change of changes) {
+    if (change.remove) next.delete(change.id);
+    else if (change.patch && next.has(change.id)) next.set(change.id,{...next.get(change.id),...change.patch});
+    else if (!change.patch) next.set(change.id,change);
+  }
+  entries = local = [...next.values()];
+  persist("fc.local",local);
+  render();
+}
+const remove = entry => ({id:entry.id,remove:true});
+function fillStores(select,previous) {
+  const stores = byKind("store");
+  select.replaceChildren(...stores.map(store => new Option(store.name,store.id)));
+  if (stores.some(store => store.id === previous)) select.value = previous;
+  select.disabled = !stores.length;
+}
+function addItem(name,amount,storeId,extra={}) {
+  if (!name.trim()) return notify("Enter an item name.");
+  if (!byKind("store").some(store => store.id === storeId)) return notify("Add or select a store first.");
+  save([fresh("item",name.trim(),{amount:amount.trim(),storeId,done:false,...extra})]);
+}
+function showPage(next) {
+  page = ["list","catalog","recipes","family"].includes(next) ? next : "list";
+  document.querySelectorAll("main > section").forEach(section => section.hidden = section.id !== page);
+  document.querySelectorAll("nav button").forEach(btn => {
+    if (btn.dataset.page === page) btn.setAttribute("aria-current","page");
+    else btn.removeAttribute("aria-current");
+  });
+  if (page === "catalog" && !$("#catalog-results").hasChildNodes()) search();
+}
+document.querySelectorAll("[data-page]").forEach(btn => btn.onclick = () => {
+  location.hash = btn.dataset.page;
+  showPage(btn.dataset.page);
+});
+window.addEventListener("hashchange",() => showPage(location.hash.slice(1)));
+function render() {
+  const quick = $("#quick-add");
+  fillStores(quick.elements.store,quick.elements.store.value || selectedStore);
+  fillStores($("#catalog-store"),$("#catalog-store").value || selectedStore);
+  quick.querySelector("button").disabled = quick.elements.store.disabled;
+  renderList();
+  renderRecipes();
+  renderFamily();
+}
+function renderList() {
+  const stores = byKind("store");
+  const items = byKind("item");
+  const left = items.filter(item => !item.done).length;
+  $("#summary").textContent = left ? left+" left to shop · "+stores.length+" store lists" : "Everything you need, sorted by store.";
+  const areas = stores.map(store => {
+    const card = node("article",null,"store");
+    const head = node("div",null,"store-head");
+    head.append(node("h2",store.name),button("Edit store",() => storeEditor(store),"quiet"));
+    card.append(head);
+    const rows = items.filter(item => item.storeId === store.id);
+    if (!rows.length) card.append(node("p","Your list for "+store.name+" is empty.","meta"));
+    for (const item of rows.sort((a,b) => Number(a.done)-Number(b.done))) {
+      const row = node("div",null,item.done ? "item done" : "item");
+      const label = node("label",null,"check");
+      const check = node("input");
+      check.type = "checkbox";
+      check.checked = item.done;
+      check.onchange = () => save([{id:item.id,patch:{done:check.checked}}]);
+      label.append(check);
+      if (safeImage(item.image)) label.append(productImage(item.image,"tiny"));
+      const detail = node("span",item.name,"item-name");
+      if (item.amount) detail.append(node("small",item.amount,"meta"));
+      label.append(detail);
+      const edit = button("Edit",() => itemEditor(item),"quiet");
+      edit.setAttribute("aria-label","Edit "+item.name);
+      row.append(label,edit);
+      card.append(row);
+    }
+    if (rows.some(item => item.done)) card.append(button("Clear checked",() => {
+      save(rows.filter(item => item.done).map(remove));
+    },"quiet"));
+    return card;
+  });
+  // Items added concurrently to a removed store remain recoverable.
+  const orphans = items.filter(item => !stores.some(store => store.id === item.storeId));
+  if (orphans.length) {
+    const card = node("article",null,"store");
+    card.append(node("h2","Unassigned items"));
+    for (const item of orphans) card.append(button("Move "+item.name,() => itemEditor(item),"quiet"));
+    areas.push(card);
+  }
+  $("#stores").replaceChildren(...areas);
+}
+$("#quick-add").onsubmit = event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  selectedStore = form.elements.store.value;
+  addItem(form.elements.name.value,form.elements.amount.value,selectedStore);
+  form.elements.name.value = "";
+  form.elements.amount.value = "";
+  form.elements.name.focus();
+};
+const dialog = $("#editor");
+const editor = $("#editor-body");
+const editorForm = $("#editor-form");
+$("#close-editor").onclick = () => dialog.close();
+dialog.addEventListener("close",() => {editToken++;});
+function field(label,value="",maxLength=120,type="text",required=false) {
+  const wrapper = node("label",label,"block");
+  const input = type === "textarea" ? node("textarea") : node("input");
+  if (type !== "textarea") input.type = type;
+  else input.rows = 5;
+  input.value = value;
+  input.maxLength = maxLength;
+  input.required = required;
+  wrapper.append(input);
+  editor.append(wrapper);
+  return input;
+}
+function edit(title,build) {
+  editToken++;
+  $("#editor-title").textContent = title;
+  editor.replaceChildren();
+  const commit = build();
+  editorForm.onsubmit = event => {
+    event.preventDefault();
+    if (commit() !== false) dialog.close();
+  };
+  if (!dialog.open) dialog.showModal();
+}
+function storeEditor(store) {
+  edit(store ? "Edit store" : "Add a store",() => {
+    const name = field("Store name",store?.name,70,"text",true);
+    if (store) editor.append(button("Delete store",() => {
+      const items = byKind("item").filter(item => item.storeId === store.id);
+      if (items.length) return notifyInEditor("Move or delete this store’s items first.");
+      if (confirm("Delete "+store.name+"?")) {save([remove(store)]);dialog.close();}
+    },"quiet danger"));
+    return () => {
+      const text = name.value.trim();
+      if (!text) return false;
+      if (byKind("store").some(s => s.id !== store?.id && s.name.toLowerCase() === text.toLowerCase())) {
+        notifyInEditor("You already have a store with that name.");
+        return false;
+      }
+      save([store ? {id:store.id,patch:{name:text}} : fresh("store",text)]);
+    };
+  });
+}
+function notifyInEditor(message) {
+  let status = editor.querySelector(".editor-status");
+  if (!status) {status = node("p",null,"editor-status");status.setAttribute("role","status");editor.append(status);}
+  status.textContent = message;
+}
+$("#new-store").onclick = () => storeEditor();
+function storeField(value) {
+  const label = node("label","Store","block");
+  const select = node("select");
+  fillStores(select,value);
+  label.append(select);
+  editor.append(label);
+  return select;
+}
+function itemEditor(item,product) {
+  edit(item ? "Edit item" : "Add to shopping list",() => {
+    const name = field("Item",item?.name ?? product?.name,120,"text",true);
+    const amount = field("Amount",item?.amount ?? "",80);
+    const store = storeField(item?.storeId ?? $("#catalog-store").value);
+    if (product?.pack) editor.append(node("p","Package size · "+product.pack,"meta"));
+    if (item) editor.append(button("Delete item",() => {save([remove(item)]);dialog.close();},"quiet danger"));
+    return () => {
+      if (!name.value.trim() || !store.value) {notifyInEditor("Enter an item and select a store.");return false;}
+      if (item) save([{id:item.id,patch:{name:name.value.trim(),amount:amount.value.trim(),storeId:store.value}}]);
+      else addItem(name.value,amount.value,store.value,{image:product?.image ?? "",category:product?.category ?? ""});
+    };
+  });
+}
+function productImage(src,className,fallback="🛒") {
+  const image = node("img",null,className);
+  image.src = src;
+  image.alt = "";
+  image.loading = "lazy";
+  image.referrerPolicy = "no-referrer";
+  image.onerror = () => image.replaceWith(node("span",fallback,className ? "tiny" : "emoji"));
+  return image;
+}
+function tile(product) {
+  const card = button(null,() => itemEditor(null,product),"product");
+  const text = node("div");
+  text.append(node("strong",product.name));
+  if (product.brand || product.pack) text.append(node("small",[product.brand,product.pack].filter(Boolean).join(" · "),"meta"));
+  text.append(node("small",product.category,"meta"));
+  card.append(product.image ? productImage(product.image) : node("span",product.emoji,"emoji"),text);
+  return card;
+}
+let searchTimer, request, generation=0;
+const photoCache = new Map();
+function search() {
+  const query = $("#query").value.trim();
+  const target = $("#catalog-results");
+  const suggestions = $("#suggestions");
+  const version = ++generation;
+  request?.abort();
+  clearTimeout(searchTimer);
+  const hits = matches(query);
+  const labels = query ? hits.slice(0,7).map(p => p.name) : ["Milk","Chips","Pasta","Candy","Ramen"];
+  suggestions.replaceChildren(...labels.map(label => button(label,() => {
+    if (query) itemEditor(null,hits.find(p => p.name === label));
+    else {$("#query").value = label;search();}
+  })));
+  const shown = query ? hits.slice(0,24) : catalog.filter((p,i) => i === 0 || p.category !== catalog[i-1].category);
+  const localGrid = node("div",null,"grid");
+  localGrid.append(...shown.map(tile));
+  const photos = node("div");
+  target.replaceChildren(node("h2",query ? "Grocery basics" : "Browse groceries"),localGrid,photos);
+  if (!shown.length) localGrid.append(node("p","No basic items matched."));
+  if (query) target.append(button("Add “"+query+"” manually",() => itemEditor(null,{name:query}),"quiet"));
+  const starters = starterMatches(query).slice(0,query ? 18 : 8);
+  function showPhotos(products,message="") {
+    const grid = node("div",null,"grid");
+    grid.append(...products.map(tile));
+    photos.replaceChildren(node("h2","Packaged products"),
+      node("p","Choose any store list when adding a product. Availability varies by store.","meta"),grid);
+    if (message) photos.append(node("p",message,"meta"));
+  }
+  if (starters.length) showPhotos(starters);
+  if (query.length < 2) return;
+  photos.append(node("p","Looking for more product photos…"));
+  searchTimer = setTimeout(async () => {
+    request = new AbortController();
+    const signal = request.signal;
+    const timeout = setTimeout(() => request?.signal === signal && request.abort(),9000);
+    try {
+      const key = query.toLowerCase();
+      let products = photoCache.get(key);
+      if (!products) {
+        products = await photoSearch(query,signal);
+        if (photoCache.size >= 40) photoCache.delete(photoCache.keys().next().value);
+        photoCache.set(key,products);
+      }
+      if (version !== generation) return;
+      const merged = [...new Map([...starters,...products].map(p => [p.code,p])).values()];
+      if (merged.length) showPhotos(merged.slice(0,30));
+      else photos.replaceChildren(node("p","No package photos matched this search."));
+    } catch {
+      if (version !== generation) return;
+      if (starters.length) showPhotos(starters,"More product photos are temporarily unavailable.");
+      else photos.replaceChildren(node("p","Product photos are unavailable right now. You can still add any item."));
+    } finally {clearTimeout(timeout);}
+  },900);
+}
+$("#query").oninput = search;
+
+function recipeEditor(recipe) {
+  const token = editToken+1;
+  edit(recipe ? "Edit recipe" : "Add recipe",() => {
+    const title = field("Recipe name",recipe?.name ?? "",120,"text",true);
+    const ingredients = field("Ingredients · one per line",recipe?.ingredients.map(i => i.amount+" | "+i.name).join("\n") ?? "",15000,"textarea",true);
+    ingredients.placeholder = "2 cups flour\n½ tsp salt\n3 eggs";
+    const notes = field("Directions or notes",recipe?.notes ?? "",12000,"textarea");
+    const photo = field("Scan a recipe photo","","","file");
+    photo.accept = "image/*";
+    const progress = node("p",null,"scan-status");
+    progress.setAttribute("role","status");
+    editor.append(progress);
+    photo.onchange = async () => {
+      if (!photo.files[0]) return;
+      photo.disabled = true;
+      progress.textContent = "Preparing photo…";
+      try {
+        const text = await scanPhoto(photo.files[0],percent => {
+          if (token === editToken) progress.textContent = "Reading photo · "+percent+"%";
+        });
+        if (token !== editToken || !dialog.open) return;
+        const result = parseScan(text);
+        if (!title.value && result.title) title.value = result.title.slice(0,120);
+        const recognized = result.ingredients.map(i => i.amount+" | "+i.name).join("\n");
+        ingredients.value = [ingredients.value.trim(),recognized].filter(Boolean).join("\n").slice(0,15000);
+        progress.textContent = recognized ? "Check the ingredient names and amounts before saving." : "No ingredients were identified. Try a closer photo or enter them below.";
+        if (text.trim()) {
+          const details = node("details");
+          details.append(node("summary","Show full scanned text"),node("p",text.slice(0,15000),"recipe-notes"));
+          editor.querySelector("details")?.remove();
+          editor.append(details);
+        }
+      } catch (error) {if (token === editToken) progress.textContent = error.message;}
+      finally {photo.disabled = false;photo.value = "";}
+    };
+    if (recipe) editor.append(button("Delete recipe",() => {
+      if (confirm("Delete "+recipe.name+"?")) {save([remove(recipe)]);dialog.close();}
+    },"quiet danger"));
+    return () => {
+      const values = {name:title.value.trim(),ingredients:ingredientRows(ingredients.value),notes:notes.value.trim()};
+      if (!values.name || !values.ingredients.length) return false;
+      save([recipe ? {id:recipe.id,patch:values} : fresh("recipe",values.name,values)]);
+    };
+  });
+}
+function renderRecipes() {
+  const list = $("#recipe-list");
+  list.replaceChildren();
+  const recipes = byKind("recipe");
+  if (!recipes.length) list.append(node("p","No recipes yet. Add one by hand or scan a photo.","panel"));
+  for (const recipe of recipes) {
+    const card = node("article",null,"recipe");
+    const header = node("div",null,"store-head");
+    header.append(node("h2",recipe.name),button("Edit",() => recipeEditor(recipe),"quiet"));
+    const ingredients = node("ul");
+    for (const item of recipe.ingredients) ingredients.append(node("li",[item.amount,item.name].filter(Boolean).join(" ")));
+    card.append(header,ingredients);
+    if (recipe.notes) {
+      const notes = node("details");
+      notes.append(node("summary","Directions and notes"),node("p",recipe.notes,"recipe-notes"));
+      card.append(notes);
+    }
+    card.append(button("Add ingredients to list",() => edit("Shop for "+recipe.name,() => {
+      const store = storeField(selectedStore);
+      return () => {
+        if (!store.value) {notifyInEditor("Add a store first.");return false;}
+        save(recipe.ingredients.map(i => fresh("item",i.name,{amount:i.amount,storeId:store.value,done:false})));
+        selectedStore = store.value;
+        location.hash = "list";
+      };
+    }),"secondary"));
+    list.append(card);
+  }
+}
+$("#new-recipe").onclick = () => recipeEditor();
+let syncLabel = "On this device";
+function receive(records,fromCache) {
+  if (fromCache && !records.length && entries.length && !hasSnapshot) return;
+  hasSnapshot = true;
+  entries = records;
+  persist("fc.cache."+familyKey,entries);
+  render();
+}
+let hasSnapshot = false;
+function syncStatus(label,error) {
+  syncLabel = label;
+  $("#mode").textContent = label;
+  if (error) notify("Family sync failed. "+error.message);
+}
+function inviteURL() {
+  const base = native && webURL ? new URL(webURL) : new URL(location.href);
+  base.hash = "join="+familyKey;
+  return base.href;
+}
+function renderFamily() {
+  $("#mode").textContent = syncLabel;
+  const box = $("#family-controls");
+  box.replaceChildren();
+  if (!sharingEnabled) {
+    box.append(node("h2","Sharing setup needed"),node("p","Add your Firebase project to enable family sharing. See the setup comment at the top of index.html."));
+    return;
+  }
+  if (familyKey) {
+    box.append(node("h2","Household connected"),node("p","Anyone with your invite can edit this household. Share it only with family."));
+    const invite = node("input",null,"invite");
+    invite.value = native && !webURL ? familyKey : inviteURL();
+    invite.readOnly = true;
+    invite.setAttribute("aria-label","Household invitation");
+    const actions = node("div",null,"row");
+    actions.append(button("Copy invite",async () => {
+      try {await navigator.clipboard.writeText(invite.value);notify("Invite copied.");}
+      catch {invite.select();notify("Select and copy the invitation.");}
+    }),button("Use device list",() => {
+      unsubscribe?.();
+      session = null;
+      familyKey = "";
+      persist("fc.key","");
+      entries = local;
+      syncStatus("On this device");
+      render();
+    },"secondary"));
+    box.append(invite,actions);
+    return;
+  }
+  const create = button("Create household",() => join(newKey(),true));
+  create.disabled = busy;
+  const form = node("form",null,"row");
+  const input = node("input");
+  input.placeholder = "Paste invite link or code";
+  input.setAttribute("aria-label","Invite link or code");
+  const submit = node("button","Join");
+  submit.disabled = busy;
+  form.append(input,submit);
+  form.onsubmit = event => {
+    event.preventDefault();
+    const key = input.value.trim().split("#join=").at(-1);
+    join(key,false);
+  };
+  box.append(node("h2","Start or join a household"),node("p","Creating a household copies your current device list. Joining opens the shared list."),create,node("p","Already invited?"),form);
+}
+async function join(key,create) {
+  if (busy) return;
+  if (!validKey(key)) return notify("Enter a valid household invite.");
+  if (familyKey && familyKey !== key && !confirm("Switch to a different household?")) return;
+  if (create && local.length > 499) return notify("Remove some entries before creating a household (499 entry limit for initial import).");
+  busy = true;
+  renderFamily();
+  syncStatus("Connecting…");
+  try {
+    const next = await openFamily(key,create ? local : null,receive,syncStatus);
+    unsubscribe?.();
+    entries = [];
+    hasSnapshot = false;
+    familyKey = key;
+    persist("fc.key",key);
+    session = next;
+    unsubscribe = session.watch();
+    location.hash = "family";
+    render();
+  } catch (error) {
+    syncStatus(familyKey ? "Family sync unavailable" : "On this device");
+    notify(error.message);
+  } finally {busy = false;renderFamily();}
+}
+const hash = location.hash.slice(1);
+showPage(hash.startsWith("join=") ? "family" : hash);
+render();
+if (sharingEnabled && hash.startsWith("join=") && hash.slice(5) !== familyKey) {
+  history.replaceState(null,"","#family");
+  join(hash.slice(5),false);
+} else if (sharingEnabled && validKey(familyKey)) {
+  if (hash.startsWith("join=")) history.replaceState(null,"","#family");
+  syncStatus("Connecting…");
+  const startingKey = familyKey;
+  reopenFamily(startingKey,receive,syncStatus).then(client => {
+    if (familyKey !== startingKey || session) return;
+    session = client;
+    unsubscribe = session.watch();
+  }).catch(error => {
+    if (familyKey === startingKey) syncStatus("Family sync unavailable",error);
+  });
+}
+
+
+</script>
+</body>
+</html>
